@@ -26,11 +26,14 @@ from pathlib import Path
 
 from fastmcp import FastMCP
 
-# ── Ensure libs/ is importable ────────────────────────────────
+# ── Ensure the server root (for tools/) and libs/ are importable ──
+# Insert both so the server works no matter the current working directory
+# it is launched from (e.g. an MCP host launches it from an arbitrary cwd).
 _SERVER_ROOT = Path(__file__).resolve().parent
 _LIBS = _SERVER_ROOT / "libs"
-if str(_LIBS) not in sys.path:
-    sys.path.insert(0, str(_LIBS))
+for _p in (_SERVER_ROOT, _LIBS):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 # ── FastMCP app ───────────────────────────────────────────────
 mcp = FastMCP(
