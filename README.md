@@ -1,7 +1,8 @@
-# MCP Server
+# TIA-Portal-MCP
 
-Plugin-based MCP server for industrial automation via FastMCP.
-Generic server that auto-discovers tool packages under `tools/`.
+Drive **Siemens TIA Portal** from an AI assistant (Claude and others) through the Model Context Protocol. The AI reads and writes **SCL** source for blocks, UDTs and tags, and can diff, compile and sync — while a Python layer handles the TIA Openness API and the SimaticML plumbing underneath, so the AI never touches XML. Plugin-based: tool packages under `tools/` are auto-discovered at startup.
+
+> LAD / STL / FBD are rendered as read-only logic text for auditing; **SCL** is the only language that round-trips for writing.
 
 ## Requirements
 
@@ -10,45 +11,51 @@ Generic server that auto-discovers tool packages under `tools/`.
 - Python 3.11+
 - `pip install fastmcp pythonnet`
 
-## Run
+## Setup
 
-```bash
-# stdio mode (Claude Code / Claude Desktop)
-fastmcp run MCP_server/server.py:mcp
+1. **Clone and install dependencies:**
+   ```bash
+   git clone https://github.com/ErosVD/TIA-Portal-MCP.git
+   cd TIA-Portal-MCP
+   pip install -r requirements.txt
+   ```
+2. **Point the library at your TIA installation:** edit `libs/tia_tool/config.py` and set `TIA_VERSION`, `TIA_API_PATH` and `TIA_BIN_PATH` to match the TIA Portal version and install path on your machine (defaults target V21).
+3. *(Optional)* If you intend to use `disable_security()`, copy `.env.example` to `.env` and set `TIA_MASTER_SECRET`. The secret is **never** hardcoded.
 
-# or directly
-python -m MCP_server.server
-```
+## Register in Claude (Code / Desktop)
 
-## Register in Claude Code
+The server speaks MCP over stdio. Add it to your MCP config (`~/.mcp.json`, or your client's config):
 
-Add to `~/.mcp.json`:
 ```json
 {
   "mcpServers": {
     "tia-portal": {
-      "command": "fastmcp",
-      "args": ["run", "/path/to/TIA-Portal-MCP/server.py:mcp"]
+      "command": "C:/path/to/python.exe",
+      "args": ["C:/path/to/TIA-Portal-MCP/server.py"]
     }
   }
 }
 ```
 
+> ⚠️ **Use the absolute path to `python.exe`.** MCP hosts launch the server with their own environment and frequently **do not** inherit your shell `PATH` — so a bare `command: "fastmcp"` (or `"python"`) can fail to start with a *"Connection closed"* error even though the server runs fine from a terminal. Pointing `command` straight at your interpreter avoids this. Find yours with `where python` (Windows) or `which python3`.
+>
+> Running `server.py` directly works because it exposes the FastMCP app as `__main__`. The FastMCP CLI equivalent, `fastmcp run <abs-path>/server.py:mcp`, also works — but only when the host can resolve `fastmcp` on its `PATH`.
+
 ## Architecture
 
 ```
-MCP_server/
-  server.py              generic server — auto-discovers tools/ packages
-  libs/                   shared libraries (auto-added to sys.path)
-    tia_tool/             TIA Portal core library (Openness API wrapper)
-    codediff.py           text diff utility (stdlib only)
-  tools/                  tool packages (one per domain)
-    tia/                  TIA Portal tools
-      __init__.py         register(mcp) + lazy TIA singleton
-      read.py             block reading, indexing, search
-      write.py            staging, commit, delete
-      project.py          project mgmt, status, sync, compile, tags
-      diff.py             SCL diff (draft vs committed)
+TIA-Portal-MCP/
+  server.py              generic server — stdio entry point, auto-discovers tools/ packages
+  libs/                  shared libraries (auto-added to sys.path)
+    tia_tool/            TIA Portal core library (Openness API wrapper)
+    codediff.py          text diff utility (stdlib only)
+  tools/                 tool packages (one per domain)
+    tia/                 TIA Portal tools
+      __init__.py        register(mcp) + lazy TIA singleton
+      read.py            block reading, indexing, search
+      write.py           staging, commit, delete
+      project.py         project mgmt, status, sync, compile, tags
+      diff.py            SCL diff (draft vs committed)
 ```
 
 ## Adding a New Tool Set
@@ -265,6 +272,20 @@ All tools catch exceptions internally and return structured error dicts instead 
 - `tia_compile()` returns `{"state": "error", ...}` on failure.
 - `tia_commit()` returns per-block `{"status": "error", "detail": "..."}`.
 - `tia_read()` raises `RuntimeError` only if block is not in TIA Portal AND no local cache.
+
+## Known Limitations
+
+By design (not bugs):
+- **LAD / STL / FBD are read-only** — rendered as logic text for auditing. Only **SCL** round-trips for writing; never feed rendered LAD/STL back into `tia_write`.
+- **Force tables are read-only** (a force only exists online).
+- **Watch-table writes use REPLACE semantics** — the table ends up containing exactly the list you send.
+- **Tag comments are written identically to every project language** (the server has no language context).
+- **System blocks are read-only** by policy.
+- **Do not round-trip a DB** (read → modify → write): reads don't carry start values, so a rewrite can silently wipe configuration (e.g. rack IPs).
+
+Known gaps (improvements, not blockers):
+- **With two or more TIA Portal instances open, the `project=` argument is ignored on reads** — the tool reads whichever instance the session is attached to, with no warning. Use `tia_attach(process_id=...)` to select the right instance and confirm it from the return value.
+- `tia_read` does not yet surface a block's `MemoryLayout` (Optimized vs Standard) or an instance DB's `InstanceOfName`.
 
 ---
 
