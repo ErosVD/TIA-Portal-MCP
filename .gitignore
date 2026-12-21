@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+libs/tia_tool/projects/
+
+# Secrets / local env
+.env

@@ -1,0 +1,20 @@
+[project]
+name = "tia-portal-mcp"
+version = "0.1.0"
+description = "Plugin-based MCP server for industrial automation with Siemens TIA Portal (Openness API)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Eros David Vera Di Tomasso" }]
+keywords = ["mcp", "tia-portal", "siemens", "plc", "openness", "automation", "scl"]
+dependencies = [
+    "fastmcp>=2.0",
+    "pythonnet>=3.0",
+]
+
+[project.urls]
+Repository = "https://github.com/ErosVD/TIA-Portal-MCP"
+
+# This server is designed to run in place ("fastmcp run server.py:mcp"),
+# not to be installed as a wheel. Install its dependencies with:
+#   pip install -r requirements.txt
